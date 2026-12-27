@@ -22,6 +22,7 @@ from prompt_toolkit.shortcuts import CompleteStyle
 
 from frequenz.client.common.microgrid import MicrogridId
 
+from ._cli_history import history_path
 from ._cli_types import (
     FuzzyDateTime,
     FuzzyIntRange,
@@ -683,7 +684,7 @@ async def delete(
 
 async def interactive_mode(url: str, auth_key: str, sign_secret: str | None) -> None:
     """Interactive mode for the CLI."""
-    hist_file = os.path.expanduser("~/.dispatch_cli_history.txt")
+    hist_file = str(history_path())
     session: PromptSession[str] = PromptSession(history=FileHistory(filename=hist_file))
 
     user_commands = [
