@@ -11,12 +11,17 @@ from unittest.mock import AsyncMock, patch
 import pytest
 import time_machine
 from asyncclick.testing import CliRunner
+from prompt_toolkit.history import InMemoryHistory
 
 from frequenz.client.common.microgrid import MicrogridId
 from frequenz.client.common.microgrid.electrical_components import (
     ElectricalComponentCategory,
 )
-from frequenz.client.dispatch.__main__ import _resolve_credentials, cli, interactive_mode
+from frequenz.client.dispatch.__main__ import (
+    _resolve_credentials,
+    cli,
+    interactive_mode,
+)
 from frequenz.client.dispatch._cli_types import FuzzyDateTime
 from frequenz.client.dispatch.recurrence import (
     EndCriteria,
@@ -830,3 +835,24 @@ async def test_interactive_history_location(
     history = expected / "frequenz" / "dispatch" / "cli" / "history"
     assert "help" in history.read_text(encoding="utf-8")
     assert not (tmp_path / ".dispatch_cli_history.txt").exists()
+
+
+async def test_interactive_history_unavailable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Keep the prompt usable when the state directory cannot be created."""
+    state_home = tmp_path / "state"
+    state_home.write_text("existing file", encoding="utf-8")
+    monkeypatch.setenv("XDG_STATE_HOME", str(state_home))
+
+    with patch("frequenz.client.dispatch.__main__.PromptSession") as session:
+        session.return_value.prompt_async = AsyncMock(return_value="exit")
+        await interactive_mode("localhost", "test", None)
+        session.return_value.prompt_async.assert_awaited_once()
+        history = session.call_args.kwargs["history"]
+
+    assert isinstance(history, InMemoryHistory)
+    history.append_string("help")
+    assert history.get_strings() == ["help"]
+    assert "history" in capsys.readouterr().err
+    assert state_home.read_text(encoding="utf-8") == "existing file"
